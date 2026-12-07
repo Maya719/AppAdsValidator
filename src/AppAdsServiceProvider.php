@@ -44,6 +44,13 @@ class AppAdsServiceProvider extends ServiceProvider
             $this->publishesMigrations([
                 __DIR__.'/../database/migrations' => database_path('migrations'),
             ], 'app-ads-migrations');
+
+            $this->commands([
+                Console\ImportCommand::class,
+                Console\ExportCommand::class,
+                Console\CheckCommand::class,
+                Console\PruneRevisionsCommand::class,
+            ]);
         }
     }
 
