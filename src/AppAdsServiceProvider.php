@@ -4,6 +4,9 @@ namespace Maya719\AppAds;
 
 use Illuminate\Support\ServiceProvider;
 use Maya719\AppAds\Http\Controllers\AppAdsTxtController;
+use Maya719\AppAds\Http\Controllers\FileController;
+use Maya719\AppAds\Http\Controllers\ValidateController;
+use Maya719\AppAds\Http\Middleware\AuthenticateToken;
 use Maya719\AppAds\Rendering\Renderer;
 use Maya719\AppAds\Sync\EntrySynchronizer;
 use Maya719\AppAds\Validation\ProviderRules;
@@ -56,6 +59,18 @@ class AppAdsServiceProvider extends ServiceProvider
             // No middleware group: no session, no cookies, no CSRF.
             $router->get(ltrim((string) $config->get('app-ads.route.path', 'app-ads.txt'), '/'), AppAdsTxtController::class)
                 ->name('app-ads.txt');
+        }
+
+        if ($config->get('app-ads.api.enabled', true)) {
+            $router->group([
+                'prefix' => trim((string) $config->get('app-ads.api.prefix', 'api/app-ads'), '/'),
+                'middleware' => array_merge((array) $config->get('app-ads.api.middleware', ['api']), [AuthenticateToken::class]),
+                'as' => 'app-ads.',
+            ], function ($router) {
+                $router->get('file', [FileController::class, 'show'])->name('file.show');
+                $router->put('file', [FileController::class, 'update'])->name('file.update');
+                $router->post('validate', ValidateController::class)->name('validate');
+            });
         }
     }
 }
