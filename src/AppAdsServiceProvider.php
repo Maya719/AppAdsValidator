@@ -3,6 +3,7 @@
 namespace Maya719\AppAds;
 
 use Illuminate\Support\ServiceProvider;
+use Maya719\AppAds\Http\Controllers\AppAdsTxtController;
 use Maya719\AppAds\Rendering\Renderer;
 use Maya719\AppAds\Sync\EntrySynchronizer;
 use Maya719\AppAds\Validation\ProviderRules;
@@ -29,6 +30,8 @@ class AppAdsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->registerRoutes();
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/app-ads.php' => config_path('app-ads.php'),
@@ -37,6 +40,22 @@ class AppAdsServiceProvider extends ServiceProvider
             $this->publishesMigrations([
                 __DIR__.'/../database/migrations' => database_path('migrations'),
             ], 'app-ads-migrations');
+        }
+    }
+
+    private function registerRoutes(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        $config = $this->app['config'];
+        $router = $this->app['router'];
+
+        if ($config->get('app-ads.route.enabled', true)) {
+            // No middleware group: no session, no cookies, no CSRF.
+            $router->get(ltrim((string) $config->get('app-ads.route.path', 'app-ads.txt'), '/'), AppAdsTxtController::class)
+                ->name('app-ads.txt');
         }
     }
 }
