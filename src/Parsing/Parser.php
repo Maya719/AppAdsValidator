@@ -17,6 +17,7 @@ final class Parser
 
         $lines = [];
         $errors = [];
+        $texts = [];
 
         foreach (preg_split('/\r\n|\n|\r/', $content) as $index => $raw) {
             $text = trim($raw);
@@ -24,6 +25,7 @@ final class Parser
                 continue;
             }
 
+            $texts[$index + 1] = $text;
             $result = $this->parseLine($text, $index + 1);
 
             if ($result instanceof Issue) {
@@ -33,7 +35,7 @@ final class Parser
             }
         }
 
-        return new ParseResult($lines, $errors);
+        return new ParseResult($lines, $errors, $texts);
     }
 
     private function parseLine(string $text, int $number): Line|Issue
