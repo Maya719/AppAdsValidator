@@ -26,6 +26,13 @@ class CheckCommand extends Command
             $problems++;
         }
 
+        $store = config('app-ads.cache.store') ?? config('cache.default');
+        $driver = config("cache.stores.{$store}.driver");
+        if (in_array($driver, ['database', 'array', 'null'], true)) {
+            $this->warn("The app-ads cache uses the \"{$driver}\" driver, so the file can't be served from cache while the database is down. Set APP_ADS_CACHE_STORE to a shared store such as redis.");
+            $problems++;
+        }
+
         foreach ($validator->validate($manager->currentContent())->warnings as $issue) {
             $this->warn("line {$issue->line}: {$issue->message}");
             $problems++;

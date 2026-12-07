@@ -108,7 +108,8 @@ Request: `{ content: string, force?: bool, dry_run?: bool, allow_empty?: bool, b
 
 1. Parse and validate every line (see Validation and Duplicates).
 2. **Any error → 422, nothing changes.** The response lists `errors: [{ line, text, message }]` plus `warnings`, so the textarea can highlight the lines.
-3. **Empty guard:** if the content has zero record/variable lines and `allow_empty` isn't true → 422 "refusing to save an empty file".
+3. **Empty guard:** if the content has zero **record** lines and `allow_empty` isn't true → 422 "refusing to save an empty file". Variable lines don't count: a file with only `CONTACT=` lines still authorizes nobody. *(Changed after final review.)*
+3a. **Serialized saves** *(after final review)*: the conflict check, sync, revision and cache refresh run under a cache lock (`{cache.key}:save`), waiting up to 10 s; if it's still busy → 409 "Another save is in progress".
 4. **Conflict guard** *(my call)*: if `base_revision_id` is sent and isn't the latest revision → 409 with the latest revision id. This stops two editors from overwriting each other. Clients that don't send it get last-write-wins.
 5. `dry_run=true` → return what would change (`added`, `removed`, `restored`, `unchanged` counts) plus warnings, and write nothing.
 6. Otherwise, in **one DB transaction**, sync the rows to the file:

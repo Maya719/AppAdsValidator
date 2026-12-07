@@ -26,6 +26,12 @@ APP_ADS_API_TOKEN=change-me-to-a-long-random-string
 
 Without a token the API rejects every request.
 
+Point the file's cache at a store that **doesn't live in your database**, such as redis or memcached. Otherwise the "serve the last good copy while the database is down" fallback can't work, and on several web servers a per-server `file` cache can serve an old copy:
+
+```dotenv
+APP_ADS_CACHE_STORE=redis
+```
+
 Optional: `php artisan vendor:publish --tag=app-ads-config` publishes `config/app-ads.php`.
 
 ### Moving from a static file
@@ -78,7 +84,7 @@ A save applies the whole file or nothing. Lines that disappear are soft-deleted,
 | `content` | required, the full file text |
 | `force` | save lines that break a network's documented rule (wrong ID format or cert ID); they come back as warnings. Lines that aren't valid app-ads.txt are still rejected. |
 | `dry_run` | report what would change without saving |
-| `allow_empty` | needed to save a file with no entries, so an empty textarea can't wipe everything by accident |
+| `allow_empty` | needed to save a file with no seller lines, even if `CONTACT=` lines remain, so an empty textarea can't wipe everything by accident |
 | `base_revision_id` | the `revision_id` you loaded. If someone saved since, you get `409` instead of overwriting their change. |
 
 Responses:
@@ -87,6 +93,9 @@ Responses:
 - `422`: `{ message: "The file has errors.", valid: false, errors: [{ line, text, message, code }], warnings: [...] }`. Use `line` to highlight the textarea.
 - `422`: `{ message: "Refusing to save an empty file. Send allow_empty=true to clear it." }`
 - `409`: `{ message: "The file was changed by someone else.", latest_revision_id }`
+- `409`: `{ message: "Another save is in progress. Try again." }`. Saves are queued one at a time and wait up to 10 seconds.
+
+Hidden characters copied from web pages, such as non-breaking or zero-width spaces, are cleaned up around fields and rejected inside IDs, so an invisible typo can't be published.
 
 Issue codes are `format`, `duplicate`, `provider` (errors unless `force`), plus `unknown_provider` and `missing_cert` (warnings only).
 
@@ -128,7 +137,7 @@ You can override or disable rules per domain in `config/app-ads.php`:
 |---|---|
 | `app-ads:import {path=public/app-ads.txt} {--force} {--dry-run}` | import a file through the same checks as the API |
 | `app-ads:export {path}` | write the stored file somewhere as a backup |
-| `app-ads:check` | warn about a static file, a missing token, or line warnings (exit 1 if any) |
+| `app-ads:check` | warn about a static file, a missing token, a cache store that lives in the database, or line warnings (exit 1 if any) |
 | `app-ads:prune-revisions` | keep only the newest `revisions.keep` revisions (never runs on its own) |
 
 ## Configuration

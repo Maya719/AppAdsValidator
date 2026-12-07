@@ -20,7 +20,7 @@ final class Parser
         $texts = [];
 
         foreach (preg_split('/\r\n|\n|\r/', $content) as $index => $raw) {
-            $text = trim($raw);
+            $text = trim($this->normalizeSpaces($raw));
             if ($text === '') {
                 continue;
             }
@@ -96,8 +96,8 @@ final class Parser
         }
 
         $publisherId = $fields[1];
-        if ($publisherId === '' || preg_match('/\s/', $publisherId)) {
-            return $this->error($number, $text, 'Publisher ID must be non-empty and contain no spaces');
+        if ($publisherId === '' || preg_match('/[^\x21-\x7E]/', $publisherId)) {
+            return $this->error($number, $text, 'Publisher ID must be non-empty and contain only visible ASCII characters (no spaces or hidden characters)');
         }
 
         $relationship = strtoupper($fields[2]);
@@ -106,6 +106,9 @@ final class Parser
         }
 
         $cert = $fields[3] ?? '';
+        if (preg_match('/[^\x21-\x7E]/', $cert)) {
+            return $this->error($number, $text, 'Certification authority ID must contain only visible ASCII characters (no spaces or hidden characters)');
+        }
 
         return new Line(
             Line::RECORD,
@@ -117,6 +120,17 @@ final class Parser
             extension: $extension,
             comment: $comment,
         );
+    }
+
+    /**
+     * Turn Unicode spaces copied from web pages (NBSP, thin, zero-width, BOM) into plain
+     * spaces, so they are trimmed around fields and rejected inside IDs.
+     */
+    private function normalizeSpaces(string $line): string
+    {
+        $normalized = preg_replace('/[\x{00A0}\x{1680}\x{2000}-\x{200D}\x{2028}\x{2029}\x{202F}\x{205F}\x{2060}\x{3000}\x{FEFF}]/u', ' ', $line);
+
+        return $normalized ?? $line; // invalid UTF-8: leave as is, the ASCII checks reject it
     }
 
     private function error(int $number, string $text, string $message): Issue

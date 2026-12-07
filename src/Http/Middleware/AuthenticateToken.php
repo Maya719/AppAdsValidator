@@ -21,6 +21,10 @@ class AuthenticateToken
             return response()->json(['message' => 'Unauthenticated.'], 401);
         }
 
+        // The API only speaks JSON: make validation errors and 404s JSON even for
+        // clients (curl, fetch) that send "Accept: */*".
+        $request->headers->set('Accept', 'application/json');
+
         return $next($request);
     }
 }

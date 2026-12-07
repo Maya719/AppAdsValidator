@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Maya719\AppAds\Exceptions\EmptyFileRefused;
 use Maya719\AppAds\Exceptions\RevisionConflict;
+use Maya719\AppAds\Exceptions\SaveInProgress;
 use Maya719\AppAds\Exceptions\ValidationFailed;
 use Maya719\AppAds\SaveResult;
 
@@ -24,6 +25,8 @@ trait SavesFile
             return response()->json(['message' => $e->getMessage()] + $e->result->toArray(), 422);
         } catch (EmptyFileRefused $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        } catch (SaveInProgress $e) {
+            return response()->json(['message' => $e->getMessage()], 409);
         } catch (RevisionConflict $e) {
             return response()->json([
                 'message' => $e->getMessage(),

@@ -33,6 +33,14 @@ final class ValidationResult
     }
 
     /**
+     * Seller record lines only (no variables, no comments).
+     */
+    public function recordsCount(): int
+    {
+        return count(array_filter($this->lines, fn (Line $l) => $l->type === Line::RECORD));
+    }
+
+    /**
      * @return array{valid: bool, errors: array<int, array>, warnings: array<int, array>}
      */
     public function toArray(): array

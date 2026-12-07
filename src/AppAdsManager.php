@@ -2,11 +2,14 @@
 
 namespace Maya719\AppAds;
 
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Database\ConnectionInterface;
 use Maya719\AppAds\Exceptions\ContentUnavailable;
 use Maya719\AppAds\Exceptions\EmptyFileRefused;
 use Maya719\AppAds\Exceptions\RevisionConflict;
+use Maya719\AppAds\Exceptions\SaveInProgress;
 use Maya719\AppAds\Exceptions\ValidationFailed;
 use Maya719\AppAds\Models\Entry;
 use Maya719\AppAds\Models\Revision;
@@ -27,13 +30,15 @@ class AppAdsManager
         private readonly Renderer $renderer,
         private readonly Cache $cache,
         private readonly string $cacheKey,
+        private readonly int $lockWaitSeconds = 10,
     ) {
     }
 
     /**
      * Replace the whole file. Either everything is applied or nothing changes.
+     * Saves are serialized with a cache lock so overlapping requests can't merge.
      *
-     * @throws ValidationFailed|EmptyFileRefused|RevisionConflict
+     * @throws ValidationFailed|EmptyFileRefused|RevisionConflict|SaveInProgress
      */
     public function save(
         string $content,
@@ -50,15 +55,9 @@ class AppAdsManager
             throw new ValidationFailed($result);
         }
 
-        if ($result->entriesCount() === 0 && ! $allowEmpty) {
+        // No seller records = nobody may sell; only allowed on purpose.
+        if ($result->recordsCount() === 0 && ! $allowEmpty) {
             throw new EmptyFileRefused();
-        }
-
-        if ($baseRevisionId !== null) {
-            $latestId = $this->latestRevision()?->id;
-            if ($latestId !== $baseRevisionId) {
-                throw new RevisionConflict($latestId);
-            }
         }
 
         $rendered = $this->renderer->render($result->lines);
@@ -75,25 +74,34 @@ class AppAdsManager
             return new SaveResult(null, $rendered, $summary, $result->warnings, true);
         }
 
-        [$summary, $revision] = $db->transaction(function () use ($result, $rendered, $source, $restoredFromId) {
-            $summary = $this->synchronizer->sync($result->lines);
+        return $this->locked(function () use ($result, $rendered, $db, $baseRevisionId, $source, $restoredFromId) {
+            if ($baseRevisionId !== null) {
+                $latestId = $this->latestRevision()?->id;
+                if ($latestId !== $baseRevisionId) {
+                    throw new RevisionConflict($latestId);
+                }
+            }
 
-            $revision = Revision::create([
-                'content' => $rendered,
-                'source' => $source,
-                'restored_from_id' => $restoredFromId,
-                'entries_count' => $result->entriesCount(),
-                'warnings' => $result->warnings === []
-                    ? null
-                    : array_map(fn (Issue $i) => $i->toArray(), $result->warnings),
-            ]);
+            [$summary, $revision] = $db->transaction(function () use ($result, $rendered, $source, $restoredFromId) {
+                $summary = $this->synchronizer->sync($result->lines);
 
-            return [$summary, $revision];
+                $revision = Revision::create([
+                    'content' => $rendered,
+                    'source' => $source,
+                    'restored_from_id' => $restoredFromId,
+                    'entries_count' => $result->entriesCount(),
+                    'warnings' => $result->warnings === []
+                        ? null
+                        : array_map(fn (Issue $i) => $i->toArray(), $result->warnings),
+                ]);
+
+                return [$summary, $revision];
+            });
+
+            $this->refreshCacheSafely();
+
+            return new SaveResult($revision->id, $rendered, $summary, $result->warnings, false);
         });
-
-        $this->refreshCache();
-
-        return new SaveResult($revision->id, $rendered, $summary, $result->warnings, false);
     }
 
     /**
@@ -115,7 +123,7 @@ class AppAdsManager
     {
         try {
             $cached = $this->cache->get($this->cacheKey);
-            if (is_string($cached)) {
+            if (is_string($cached) && $cached !== '') {
                 return $cached;
             }
         } catch (Throwable) {
@@ -128,10 +136,13 @@ class AppAdsManager
             throw new ContentUnavailable('app-ads.txt could not be built', previous: $e);
         }
 
-        try {
-            $this->cache->forever($this->cacheKey, $content);
-        } catch (Throwable) {
-            // Serving matters more than caching.
+        // Never cache "no entries": a later DB restore must show up without cache:clear.
+        if ($content !== '') {
+            try {
+                $this->cache->forever($this->cacheKey, $content);
+            } catch (Throwable) {
+                // Serving matters more than caching.
+            }
         }
 
         return $content;
@@ -139,12 +150,57 @@ class AppAdsManager
 
     public function refreshCache(): void
     {
-        $this->cache->forever($this->cacheKey, $this->currentContent());
+        $content = $this->currentContent();
+
+        if ($content === '') {
+            $this->cache->forget($this->cacheKey);
+        } else {
+            $this->cache->forever($this->cacheKey, $content);
+        }
     }
 
     public function latestRevision(): ?Revision
     {
         return Revision::query()->orderByDesc('id')->first();
+    }
+
+    /**
+     * After a committed save the cache must never keep the previous file:
+     * if writing the new one fails, drop the key so served() rebuilds from the DB.
+     */
+    private function refreshCacheSafely(): void
+    {
+        try {
+            $this->refreshCache();
+        } catch (Throwable $e) {
+            report($e);
+            try {
+                $this->cache->forget($this->cacheKey);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    private function locked(callable $callback): mixed
+    {
+        $store = $this->cache->getStore();
+
+        if (! $store instanceof LockProvider) {
+            return $callback();
+        }
+
+        try {
+            return $store->lock($this->cacheKey.':save', 60)->block($this->lockWaitSeconds, $callback);
+        } catch (LockTimeoutException) {
+            throw new SaveInProgress();
+        }
     }
 
     private function connection(): ConnectionInterface

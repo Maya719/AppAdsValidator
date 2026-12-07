@@ -109,6 +109,8 @@ class CommandsTest extends TestCase
     public function test_check_passes_when_clean(): void
     {
         $this->app->make(AppAdsManager::class)->save(self::FILE);
+        // A store that survives a database outage (only the driver name is checked).
+        config(['cache.stores.shared' => ['driver' => 'redis'], 'app-ads.cache.store' => 'shared']);
 
         $this->artisan('app-ads:check')->assertExitCode(0);
     }
