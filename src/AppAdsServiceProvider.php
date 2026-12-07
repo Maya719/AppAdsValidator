@@ -5,6 +5,7 @@ namespace Maya719\AppAds;
 use Illuminate\Support\ServiceProvider;
 use Maya719\AppAds\Http\Controllers\AppAdsTxtController;
 use Maya719\AppAds\Http\Controllers\FileController;
+use Maya719\AppAds\Http\Controllers\RevisionController;
 use Maya719\AppAds\Http\Controllers\ValidateController;
 use Maya719\AppAds\Http\Middleware\AuthenticateToken;
 use Maya719\AppAds\Rendering\Renderer;
@@ -70,6 +71,9 @@ class AppAdsServiceProvider extends ServiceProvider
                 $router->get('file', [FileController::class, 'show'])->name('file.show');
                 $router->put('file', [FileController::class, 'update'])->name('file.update');
                 $router->post('validate', ValidateController::class)->name('validate');
+                $router->get('revisions', [RevisionController::class, 'index'])->name('revisions.index');
+                $router->get('revisions/{id}', [RevisionController::class, 'show'])->whereNumber('id')->name('revisions.show');
+                $router->post('revisions/{id}/restore', [RevisionController::class, 'restore'])->whereNumber('id')->name('revisions.restore');
             });
         }
     }
