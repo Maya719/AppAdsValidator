@@ -1,0 +1,17 @@
+{
+    "name": "maya719/app-ads",
+    "require": {
+        "laravel/sanctum": "^4.5"
+    },
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Maya719\\AppAds\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Maya719"
+        }
+    ]
+}
