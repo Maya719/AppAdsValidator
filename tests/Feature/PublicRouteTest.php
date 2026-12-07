@@ -29,7 +29,7 @@ class PublicRouteTest extends TestCase
 
     public function test_503_when_db_down_and_no_cache(): void
     {
-        Schema::drop('app_ads_entries');
+        Schema::drop('app_ads_revisions');
         Cache::flush();
 
         $this->get('/app-ads.txt')

@@ -4,7 +4,6 @@ namespace Maya719\AppAds\Tests\Feature;
 
 use Illuminate\Support\Facades\Cache;
 use Maya719\AppAds\AppAdsManager;
-use Maya719\AppAds\Models\Entry;
 use Maya719\AppAds\Models\Revision;
 use Maya719\AppAds\Tests\TestCase;
 
@@ -37,56 +36,50 @@ class CommandsTest extends TestCase
         return $path;
     }
 
+    private function current(): string
+    {
+        return $this->app->make(AppAdsManager::class)->currentContent();
+    }
+
     public function test_import_from_file(): void
     {
         $this->artisan('app-ads:import', ['path' => $this->file(self::FILE)])
-            ->expectsOutputToContain('2 added')
+            ->expectsOutputToContain('Imported 2 entries')
             ->assertExitCode(0);
 
-        $this->assertSame(2, Entry::count());
+        $this->assertSame(self::FILE, $this->current());
         $this->assertSame('import', Revision::first()->source);
     }
 
-    public function test_import_merges_real_world_duplicates(): void
+    public function test_import_keeps_file_exactly_as_is(): void
     {
-        // Pairs taken from a production app-ads.txt that the first version refused.
-        $file = "Pubnative.net, 1008770, RESELLER, d641df8625486a7b \n"
-            ."openx.com,540679900,RESELLER\n"
-            ."themediagrid.com, NC7LXT, RESELLER, 9fac4a4a87c2a44f\n"
-            ."pubnative.net, 1008770, RESELLER, d641df8625486a7b\n"
-            ."openx.com, 540679900, RESELLER, 6a698e2ec38604c6\n"
-            ."themediagrid.com, NC7LXT, RESELLER, 35d5010d7789b49d\n";
+        // Pairs from a production app-ads.txt, plus lines that aren't valid at all.
+        $file = "Pubnative.net, 1008770, RESELLER, d641df8625486a7b \r\n"
+            ."openx.com,540679900,RESELLER\r\n"
+            ."pubnative.net, 1008770, RESELLER, d641df8625486a7b\r\n"
+            ."themediagrid.com, NC7LXT, RESELLER, 35d5010d7789b49d\r\n"
+            ."google.com, pub-1, OWNER\r\n"
+            ."not a line\r\n";
 
         $this->artisan('app-ads:import', ['path' => $this->file($file)])
-            ->expectsOutputToContain('3 added')
-            ->expectsOutputToContain('Duplicate of line 1')
+            ->expectsOutputToContain('Imported 6 entries')
             ->assertExitCode(0);
 
-        $this->assertSame(
-            "pubnative.net, 1008770, RESELLER, d641df8625486a7b\n"
-            ."openx.com, 540679900, RESELLER, 6a698e2ec38604c6\n"
-            ."themediagrid.com, NC7LXT, RESELLER, 9fac4a4a87c2a44f\n",
-            $this->app->make(AppAdsManager::class)->currentContent()
-        );
-    }
-
-    public function test_import_limits_warning_output(): void
-    {
-        $file = '';
-        for ($i = 1; $i <= 30; $i++) {
-            $file .= sprintf("google.com, pub-%016d, RESELLER\n", $i); // each one: missing cert warning
-        }
-
-        $this->artisan('app-ads:import', ['path' => $this->file($file)])
-            ->expectsOutputToContain('30 added')
-            ->expectsOutputToContain('...and 10 more warnings')
-            ->assertExitCode(0);
+        $this->assertSame($file, $this->current());
     }
 
     public function test_import_missing_file_fails(): void
     {
         $this->artisan('app-ads:import', ['path' => $this->dir.DIRECTORY_SEPARATOR.'nope.txt'])
             ->assertExitCode(1);
+    }
+
+    public function test_import_empty_file_fails(): void
+    {
+        $this->artisan('app-ads:import', ['path' => $this->file("\n# nothing\n")])
+            ->assertExitCode(1);
+
+        $this->assertSame(0, Revision::count());
     }
 
     public function test_import_asks_before_replacing(): void
@@ -97,24 +90,7 @@ class CommandsTest extends TestCase
             ->expectsConfirmation('This replaces the current app-ads.txt. Continue?', 'no')
             ->assertExitCode(1);
 
-        $this->assertSame(1, Entry::count());
-    }
-
-    public function test_import_reports_errors(): void
-    {
-        $this->artisan('app-ads:import', ['path' => $this->file("google.com, pub-1234567890123456, DIRECT\nbad line\n")])
-            ->expectsOutputToContain('line 2')
-            ->assertExitCode(1);
-
-        $this->assertSame(0, Entry::count());
-    }
-
-    public function test_import_dry_run_writes_nothing(): void
-    {
-        $this->artisan('app-ads:import', ['path' => $this->file(self::FILE), '--dry-run' => true])
-            ->assertExitCode(0);
-
-        $this->assertSame(0, Entry::count());
+        $this->assertSame("unity3d.com, 9, DIRECT, 96cabb5fbdde37a7\n", $this->current());
     }
 
     public function test_import_from_public_offers_rename(): void
@@ -139,12 +115,11 @@ class CommandsTest extends TestCase
         $this->artisan('app-ads:export', ['path' => $path])->assertExitCode(0);
 
         $this->assertSame(self::FILE, file_get_contents($path));
-        $this->assertSame(self::FILE, Cache::get('app-ads.txt'));
     }
 
     public function test_check_passes_when_clean(): void
     {
-        $this->app->make(AppAdsManager::class)->save(self::FILE);
+        $this->app->make(AppAdsManager::class)->save("this line is not valid but check doesn't validate\n");
         // A store that survives a database outage (only the driver name is checked).
         config(['cache.stores.shared' => ['driver' => 'redis'], 'app-ads.cache.store' => 'shared']);
 
@@ -159,15 +134,6 @@ class CommandsTest extends TestCase
         $this->artisan('app-ads:check')
             ->expectsOutputToContain('public/app-ads.txt')
             ->expectsOutputToContain('APP_ADS_API_TOKEN')
-            ->assertExitCode(1);
-    }
-
-    public function test_check_lists_entry_warnings(): void
-    {
-        $this->app->make(AppAdsManager::class)->save("aplovin.com, abc, DIRECT\n");
-
-        $this->artisan('app-ads:check')
-            ->expectsOutputToContain('applovin.com')
             ->assertExitCode(1);
     }
 

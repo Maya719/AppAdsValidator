@@ -2,7 +2,6 @@
 
 namespace Maya719\AppAds\Tests\Feature;
 
-use Maya719\AppAds\Models\Entry;
 use Maya719\AppAds\Models\Revision;
 use Maya719\AppAds\Tests\TestCase;
 
@@ -20,7 +19,7 @@ class FileApiTest extends TestCase
         $this->getJson('/api/app-ads/file')->assertUnauthorized();
         $this->putJson('/api/app-ads/file', ['content' => self::GOOD])->assertUnauthorized();
         $this->postJson('/api/app-ads/validate', ['content' => self::GOOD])->assertUnauthorized();
-        $this->assertSame(0, Entry::count());
+        $this->assertSame(0, Revision::count());
     }
 
     public function test_get_file_empty(): void
@@ -35,9 +34,7 @@ class FileApiTest extends TestCase
         $put = $this->api()->putJson('/api/app-ads/file', ['content' => self::GOOD]);
 
         $put->assertOk()
-            ->assertJsonPath('added', 2)
-            ->assertJsonPath('dry_run', false)
-            ->assertJsonCount(0, 'warnings'); // unity.example.io is unknown, but not a typo of a known network
+            ->assertExactJson(['revision_id' => $put->json('revision_id'), 'content' => self::GOOD, 'entries_count' => 2]);
 
         $this->api()->getJson('/api/app-ads/file')
             ->assertOk()
@@ -46,35 +43,33 @@ class FileApiTest extends TestCase
             ->assertJsonPath('entries_count', 2);
 
         $this->get('/app-ads.txt')->assertOk();
+        $this->assertSame(self::GOOD, $this->get('/app-ads.txt')->getContent());
     }
 
-    public function test_put_warns_on_possible_typo(): void
+    public function test_put_saves_invalid_and_duplicate_lines_as_is(): void
     {
-        $this->api()->putJson('/api/app-ads/file', ['content' => self::GOOD."goggle.com, pub-1234567890123456, RESELLER\n"])
+        $content = "google.com, 12345, DIRECT, wrongcert\nbad line\nopenx.com,540679900,RESELLER\nOPENX.com, 540679900, reseller\n";
+
+        $this->api()->putJson('/api/app-ads/file', ['content' => $content])
             ->assertOk()
-            ->assertJsonCount(1, 'warnings')
-            ->assertJsonPath('warnings.0.code', 'possible_typo')
-            ->assertJsonPath('warnings.0.line', 3);
+            ->assertJsonPath('content', $content)
+            ->assertJsonPath('entries_count', 4);
+
+        $this->assertSame($content, $this->get('/app-ads.txt')->getContent());
     }
 
-    public function test_put_with_errors_returns_line_numbers(): void
+    public function test_put_ignores_old_validation_flags(): void
     {
-        $this->api()->putJson('/api/app-ads/file', [
-            'content' => "google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\nbad line",
-        ])
-            ->assertStatus(422)
-            ->assertJsonPath('message', 'The file has errors.')
-            ->assertJsonPath('errors.0.line', 2)
-            ->assertJsonPath('errors.0.code', 'format');
+        $this->api()->putJson('/api/app-ads/file', ['content' => self::GOOD, 'force' => true, 'dry_run' => true])
+            ->assertOk();
 
-        $this->assertSame(0, Entry::count());
+        $this->assertSame(1, Revision::count());
     }
 
     public function test_put_without_content_is_422(): void
     {
         $this->api()->putJson('/api/app-ads/file', [])->assertStatus(422);
         $this->api()->putJson('/api/app-ads/file', ['content' => ['x']])->assertStatus(422);
-        $this->api()->putJson('/api/app-ads/file', ['content' => self::GOOD, 'force' => 'maybe'])->assertStatus(422);
     }
 
     public function test_put_empty_refused_and_allowed(): void
@@ -84,10 +79,9 @@ class FileApiTest extends TestCase
         $this->api()->putJson('/api/app-ads/file', ['content' => ''])
             ->assertStatus(422)
             ->assertJsonPath('message', 'Refusing to save an empty file. Send allow_empty=true to clear it.');
-        $this->assertSame(2, Entry::count());
+        $this->assertSame(self::GOOD, $this->get('/app-ads.txt')->getContent());
 
         $this->api()->putJson('/api/app-ads/file', ['content' => '', 'allow_empty' => true])->assertOk();
-        $this->assertSame(0, Entry::count());
         $this->get('/app-ads.txt')->assertNotFound();
     }
 
@@ -102,39 +96,13 @@ class FileApiTest extends TestCase
             ->assertJsonPath('message', 'The file was changed by someone else.');
     }
 
-    public function test_put_force_saves_provider_error_line(): void
-    {
-        $content = "google.com, 12345, DIRECT, f08c47fec0942fa0\n";
-
-        $this->api()->putJson('/api/app-ads/file', ['content' => $content])->assertStatus(422);
-        $this->api()->putJson('/api/app-ads/file', ['content' => $content, 'force' => true])
-            ->assertOk()
-            ->assertJsonPath('warnings.0.code', 'provider');
-    }
-
-    public function test_put_dry_run_does_not_persist(): void
-    {
-        $this->api()->putJson('/api/app-ads/file', ['content' => self::GOOD, 'dry_run' => true])
-            ->assertOk()
-            ->assertJsonPath('dry_run', true)
-            ->assertJsonPath('revision_id', null)
-            ->assertJsonPath('added', 2);
-
-        $this->assertSame(0, Entry::withTrashed()->count());
-        $this->assertSame(0, Revision::count());
-    }
-
-    public function test_validate_endpoint_does_not_write(): void
+    public function test_validate_endpoint_is_advisory_and_does_not_write(): void
     {
         $this->api()->postJson('/api/app-ads/validate', ['content' => "bad\n".self::GOOD])
             ->assertOk()
             ->assertJsonPath('valid', false)
             ->assertJsonPath('errors.0.line', 1);
 
-        $this->api()->postJson('/api/app-ads/validate', ['content' => "google.com, 1, DIRECT\n", 'force' => true])
-            ->assertOk()
-            ->assertJsonPath('valid', true);
-
-        $this->assertSame(0, Entry::count());
+        $this->assertSame(0, Revision::count());
     }
 }

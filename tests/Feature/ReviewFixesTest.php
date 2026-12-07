@@ -5,13 +5,10 @@ namespace Maya719\AppAds\Tests\Feature;
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
 use Maya719\AppAds\AppAdsManager;
-use Maya719\AppAds\Exceptions\EmptyFileRefused;
 use Maya719\AppAds\Exceptions\SaveInProgress;
+use Maya719\AppAds\Models\Revision;
 use Maya719\AppAds\Parsing\Parser;
-use Maya719\AppAds\Rendering\Renderer;
-use Maya719\AppAds\Sync\EntrySynchronizer;
 use Maya719\AppAds\Tests\TestCase;
-use Maya719\AppAds\Validation\Validator;
 use RuntimeException;
 
 class ReviewFixesTest extends TestCase
@@ -23,9 +20,6 @@ class ReviewFixesTest extends TestCase
     private function managerWith(Repository $cache, int $lockWait = 10): AppAdsManager
     {
         return new AppAdsManager(
-            $this->app->make(Validator::class),
-            new EntrySynchronizer(),
-            new Renderer(),
             $cache,
             'app-ads.txt',
             $lockWait,
@@ -88,7 +82,7 @@ class ReviewFixesTest extends TestCase
     {
         $server = ['HTTP_AUTHORIZATION' => 'Bearer test-token', 'HTTP_ACCEPT' => '*/*', 'CONTENT_TYPE' => 'application/json'];
 
-        $this->call('PUT', '/api/app-ads/file', [], [], [], $server, json_encode(['force' => 'yes']))
+        $this->call('PUT', '/api/app-ads/file', [], [], [], $server, json_encode(['content' => ['not', 'a', 'string']]))
             ->assertStatus(422)
             ->assertHeader('Content-Type', 'application/json');
 
@@ -121,17 +115,6 @@ class ReviewFixesTest extends TestCase
         $this->assertSame('format', $parser->parse('google.com, pub-1, DIRECT, f08c47fec0942fa0é')->errors[0]->code);
     }
 
-    // Finding 5: a file with only variables would wipe every seller.
-    public function test_variables_only_file_is_refused(): void
-    {
-        $manager = $this->app->make(AppAdsManager::class);
-        $manager->save(self::OLD);
-
-        $this->expectException(EmptyFileRefused::class);
-
-        $manager->save("CONTACT=me@example.com\n");
-    }
-
     // Finding 6: warn when the cache store dies with the database.
     public function test_check_warns_on_database_cache_store(): void
     {
@@ -150,7 +133,7 @@ class ReviewFixesTest extends TestCase
         $this->assertSame('', $manager->served());
 
         // e.g. the database is restored from a backup outside the package
-        (new EntrySynchronizer())->sync((new Parser())->parse(self::OLD)->lines);
+        Revision::create(['content' => self::OLD, 'source' => 'import', 'entries_count' => 1]);
 
         $this->assertSame(self::OLD, $manager->served());
     }

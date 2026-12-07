@@ -3,6 +3,14 @@
 Date: 2026-12-07
 Status: approved 2026-12-07
 
+> **Changed 2026-12-07 (user's decision, v1.1.0): no validation on save or import.**
+> - `PUT /file`, restore and `app-ads:import` store the text **exactly as given**, as a new revision. There is no parsing, normalization, duplicate merging or provider check.
+> - `/app-ads.txt` serves the newest revision's content byte for byte.
+> - The per-line `app_ads_entries` table and its sync are removed; the table is left in existing databases, unused.
+> - Kept: revisions and restore, `base_revision_id` conflicts, the save lock, the empty guard (`allow_empty`, where an entry is any non-blank, non-`#` line), the cache fallbacks, and token auth.
+> - Kept as advisory only: `POST /validate`, which never blocks a save.
+> - The validation, duplicate and sync sections below describe the 1.0.x behavior.
+
 ## Intent
 
 A Laravel package that keeps an app's `app-ads.txt` in the database and serves `GET /app-ads.txt` dynamically from it, so redeploys, `git pull`s and lost file backups can never wipe the entries.

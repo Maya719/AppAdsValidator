@@ -2,7 +2,6 @@
 
 namespace Maya719\AppAds\Tests\Feature;
 
-use Maya719\AppAds\Models\Entry;
 use Maya719\AppAds\Tests\TestCase;
 
 class RevisionApiTest extends TestCase
@@ -56,13 +55,13 @@ class RevisionApiTest extends TestCase
 
         $restore = $this->withToken('test-token')->postJson("/api/app-ads/revisions/{$first}/restore");
 
-        $restore->assertOk()->assertJsonPath('restored', 1);
+        $restore->assertOk()->assertJsonPath('content', self::A.self::B);
         $this->withToken('test-token')->getJson('/api/app-ads/file')
             ->assertJsonPath('content', self::A.self::B);
         $this->withToken('test-token')->getJson('/api/app-ads/revisions/'.$restore->json('revision_id'))
             ->assertJsonPath('source', 'restore')
             ->assertJsonPath('restored_from_id', $first);
-        $this->assertSame(2, Entry::withTrashed()->count());
+        $this->assertSame(self::A.self::B, $this->get('/app-ads.txt')->getContent());
     }
 
     public function test_restore_missing_is_404(): void

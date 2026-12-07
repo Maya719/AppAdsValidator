@@ -22,7 +22,6 @@ class ExportCommand extends Command
             return self::FAILURE;
         }
 
-        $manager->refreshCache();
         $this->info('Exported '.substr_count($content, "\n")." lines to {$path}.");
 
         return self::SUCCESS;

@@ -32,12 +32,11 @@ class RevisionController
     }
 
     /**
-     * Re-save an old revision through the normal save pipeline.
+     * Save an old revision's text again, exactly as it was.
      */
     public function restore(Request $request, AppAdsManager $manager, int $id): JsonResponse
     {
         $data = $request->validate([
-            'force' => ['sometimes', 'boolean'],
             'allow_empty' => ['sometimes', 'boolean'],
         ]);
 
@@ -45,7 +44,6 @@ class RevisionController
 
         return $this->respondToSave(fn () => $manager->save(
             $revision->content,
-            force: (bool) ($data['force'] ?? false),
             allowEmpty: (bool) ($data['allow_empty'] ?? false),
             source: 'restore',
             restoredFromId: $revision->id,

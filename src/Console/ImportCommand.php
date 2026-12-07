@@ -5,18 +5,13 @@ namespace Maya719\AppAds\Console;
 use Illuminate\Console\Command;
 use Maya719\AppAds\AppAdsManager;
 use Maya719\AppAds\Exceptions\EmptyFileRefused;
-use Maya719\AppAds\Exceptions\ValidationFailed;
-use Maya719\AppAds\Models\Entry;
-use Maya719\AppAds\Parsing\Issue;
 
 class ImportCommand extends Command
 {
     protected $signature = 'app-ads:import
-        {path=public/app-ads.txt : File to import (relative paths resolve from the project root)}
-        {--force : Save lines that break a provider rule, as warnings}
-        {--dry-run : Show what would change without saving}';
+        {path=public/app-ads.txt : File to import (relative paths resolve from the project root)}';
 
-    protected $description = 'Import an app-ads.txt file into the database (same rules as the API save)';
+    protected $description = 'Import an app-ads.txt file into the database exactly as it is';
 
     public function handle(AppAdsManager $manager): int
     {
@@ -28,9 +23,7 @@ class ImportCommand extends Command
             return self::FAILURE;
         }
 
-        $dryRun = (bool) $this->option('dry-run');
-
-        if (! $dryRun && Entry::query()->exists()
+        if ($manager->currentContent() !== ''
             && ! $this->confirm('This replaces the current app-ads.txt. Continue?', false)) {
             $this->warn('Import cancelled.');
 
@@ -38,43 +31,20 @@ class ImportCommand extends Command
         }
 
         try {
-            $result = $manager->save(
-                (string) file_get_contents($path),
-                force: (bool) $this->option('force'),
-                dryRun: $dryRun,
-                source: 'import',
-            );
-        } catch (ValidationFailed $e) {
-            $this->error('The file has errors; nothing was imported.');
-            foreach ($e->result->errors as $issue) {
-                $this->line("  line {$issue->line}: {$issue->message}  [{$issue->text}]");
-            }
-
-            return self::FAILURE;
-        } catch (EmptyFileRefused $e) {
+            $result = $manager->save((string) file_get_contents($path), source: 'import');
+        } catch (EmptyFileRefused) {
             $this->error('The file has no entries; nothing was imported.');
 
             return self::FAILURE;
         }
 
-        $s = $result->summary;
-        $this->info(($dryRun ? '[dry run] ' : '')
-            ."{$s->added} added, {$s->restored} restored, {$s->removed} removed, {$s->unchanged} unchanged.");
+        $this->info("Imported {$result->entriesCount} entries as revision #{$result->revisionId}.");
 
-        $shown = 20;
-        foreach (array_slice($result->warnings, 0, $shown) as $issue) {
-            /** @var Issue $issue */
-            $this->warn("  line {$issue->line}: {$issue->message}");
-        }
-        if (count($result->warnings) > $shown) {
-            $this->warn('  ...and '.(count($result->warnings) - $shown).' more warnings (run with --dry-run and the validate API to see all).');
-        }
-
-        if (! $dryRun && realpath($path) === realpath(public_path('app-ads.txt'))) {
+        if (realpath($path) === realpath(public_path('app-ads.txt'))) {
             $this->warn('A static public/app-ads.txt is served by the web server instead of the database route.');
             if ($this->confirm('Rename it to app-ads.txt.bak?', true)) {
                 rename($path, $path.'.bak');
-                $this->info('Renamed to public/app-ads.txt.bak.');
+                $this->info('Renamed to public/app-ads.txt.bak. Remove public/app-ads.txt from git too, or the next deploy brings it back.');
             }
         }
 

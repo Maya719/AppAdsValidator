@@ -2,16 +2,15 @@
 
 namespace Maya719\AppAds;
 
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Maya719\AppAds\Http\Controllers\AppAdsTxtController;
 use Maya719\AppAds\Http\Controllers\FileController;
 use Maya719\AppAds\Http\Controllers\RevisionController;
 use Maya719\AppAds\Http\Controllers\ValidateController;
 use Maya719\AppAds\Http\Middleware\AuthenticateToken;
-use Maya719\AppAds\Rendering\Renderer;
-use Maya719\AppAds\Sync\EntrySynchronizer;
 use Maya719\AppAds\Validation\ProviderRules;
-use Maya719\AppAds\Validation\Validator;
 
 class AppAdsServiceProvider extends ServiceProvider
 {
@@ -24,9 +23,6 @@ class AppAdsServiceProvider extends ServiceProvider
         ));
 
         $this->app->singleton(AppAdsManager::class, fn ($app) => new AppAdsManager(
-            $app->make(Validator::class),
-            $app->make(EntrySynchronizer::class),
-            $app->make(Renderer::class),
             $app['cache']->store($app['config']->get('app-ads.cache.store')),
             (string) $app['config']->get('app-ads.cache.key', 'app-ads.txt'),
         ));
@@ -35,6 +31,11 @@ class AppAdsServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerRoutes();
+
+        // The file is stored exactly as sent: don't let the app's global
+        // TrimStrings middleware strip its leading/trailing whitespace.
+        $prefix = trim((string) $this->app['config']->get('app-ads.api.prefix', 'api/app-ads'), '/');
+        TrimStrings::skipWhen(fn (Request $request) => $request->is($prefix, $prefix.'/*'));
 
         if ($this->app->runningInConsole()) {
             $this->publishes([
