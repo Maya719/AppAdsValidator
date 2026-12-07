@@ -3,12 +3,28 @@
 namespace Maya719\AppAds;
 
 use Illuminate\Support\ServiceProvider;
+use Maya719\AppAds\Rendering\Renderer;
+use Maya719\AppAds\Sync\EntrySynchronizer;
+use Maya719\AppAds\Validation\ProviderRules;
+use Maya719\AppAds\Validation\Validator;
 
 class AppAdsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__.'/../config/app-ads.php', 'app-ads');
+
+        $this->app->singleton(ProviderRules::class, fn ($app) => new ProviderRules(
+            (array) $app['config']->get('app-ads.providers', [])
+        ));
+
+        $this->app->singleton(AppAdsManager::class, fn ($app) => new AppAdsManager(
+            $app->make(Validator::class),
+            $app->make(EntrySynchronizer::class),
+            $app->make(Renderer::class),
+            $app['cache']->store($app['config']->get('app-ads.cache.store')),
+            (string) $app['config']->get('app-ads.cache.key', 'app-ads.txt'),
+        ));
     }
 
     public function boot(): void
