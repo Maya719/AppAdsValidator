@@ -37,7 +37,7 @@ class FileApiTest extends TestCase
         $put->assertOk()
             ->assertJsonPath('added', 2)
             ->assertJsonPath('dry_run', false)
-            ->assertJsonPath('warnings.0.code', 'unknown_provider');
+            ->assertJsonCount(0, 'warnings'); // unity.example.io is unknown, but not a typo of a known network
 
         $this->api()->getJson('/api/app-ads/file')
             ->assertOk()
@@ -46,6 +46,15 @@ class FileApiTest extends TestCase
             ->assertJsonPath('entries_count', 2);
 
         $this->get('/app-ads.txt')->assertOk();
+    }
+
+    public function test_put_warns_on_possible_typo(): void
+    {
+        $this->api()->putJson('/api/app-ads/file', ['content' => self::GOOD."goggle.com, pub-1234567890123456, RESELLER\n"])
+            ->assertOk()
+            ->assertJsonCount(1, 'warnings')
+            ->assertJsonPath('warnings.0.code', 'possible_typo')
+            ->assertJsonPath('warnings.0.line', 3);
     }
 
     public function test_put_with_errors_returns_line_numbers(): void

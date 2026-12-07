@@ -5,7 +5,7 @@ namespace Maya719\AppAds\Parsing;
 /**
  * A single error or warning tied to a line of the submitted file.
  *
- * Codes: format, duplicate, provider, unknown_provider, missing_cert.
+ * Codes: format, provider (errors); duplicate, missing_cert, possible_typo (warnings).
  */
 final class Issue
 {

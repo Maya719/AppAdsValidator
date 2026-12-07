@@ -161,7 +161,8 @@ Applied on save, validate, restore and import.
 ### Duplicates
 
 - `dedupe_key` for records = `lower(domain)|lower(publisher_id)|RELATIONSHIP`; for variables = `NAME|lower(value)`.
-- Two lines in the submitted text with the same key → **error** on the later line, naming the earlier line number.
+- Two lines in the submitted text with the same key → **merged into the first occurrence** and reported as a `duplicate` **warning** on the later line. A cert ID only the later copy has is kept; conflicting cert IDs keep the first and name both. *(Changed 2026-12-07 after a real 1,393-line file was refused over 10 harmless repeats; was an error.)*
+- Unknown domains are not warned about, because real files list hundreds of reseller exchanges. Only a domain one or two letters away from a known network gets a `possible_typo` warning. *(Changed 2026-12-07; was an `unknown_provider` warning on every unknown domain.)*
 - Comment lines are never duplicates.
 - Matching against stored rows (active or soft-deleted) is a sync, not a duplicate (see Saving).
 

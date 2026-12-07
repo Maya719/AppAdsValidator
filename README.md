@@ -97,7 +97,15 @@ Responses:
 
 Hidden characters copied from web pages, such as non-breaking or zero-width spaces, are cleaned up around fields and rejected inside IDs, so an invisible typo can't be published.
 
-Issue codes are `format`, `duplicate`, `provider` (errors unless `force`), plus `unknown_provider` and `missing_cert` (warnings only).
+Issue codes:
+
+- **Errors:** `format`, and `provider` (unless `force`).
+- **Warnings:**
+  - `duplicate`: a repeated seller line was merged into its first occurrence. A cert ID found only on the later copy is kept. If the cert IDs conflict, the first is kept and both are named.
+  - `missing_cert`: a known network's line has no cert ID.
+  - `possible_typo`: an unknown domain looks like a known network, e.g. `goggle.com`.
+
+A save returns the cleaned `content`, so the textarea can show the merged result.
 
 ### Check without saving
 

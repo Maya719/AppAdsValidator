@@ -61,9 +61,13 @@ class ImportCommand extends Command
         $this->info(($dryRun ? '[dry run] ' : '')
             ."{$s->added} added, {$s->restored} restored, {$s->removed} removed, {$s->unchanged} unchanged.");
 
-        foreach ($result->warnings as $issue) {
+        $shown = 20;
+        foreach (array_slice($result->warnings, 0, $shown) as $issue) {
             /** @var Issue $issue */
             $this->warn("  line {$issue->line}: {$issue->message}");
+        }
+        if (count($result->warnings) > $shown) {
+            $this->warn('  ...and '.(count($result->warnings) - $shown).' more warnings (run with --dry-run and the validate API to see all).');
         }
 
         if (! $dryRun && realpath($path) === realpath(public_path('app-ads.txt'))) {

@@ -47,6 +47,42 @@ class CommandsTest extends TestCase
         $this->assertSame('import', Revision::first()->source);
     }
 
+    public function test_import_merges_real_world_duplicates(): void
+    {
+        // Pairs taken from a production app-ads.txt that the first version refused.
+        $file = "Pubnative.net, 1008770, RESELLER, d641df8625486a7b \n"
+            ."openx.com,540679900,RESELLER\n"
+            ."themediagrid.com, NC7LXT, RESELLER, 9fac4a4a87c2a44f\n"
+            ."pubnative.net, 1008770, RESELLER, d641df8625486a7b\n"
+            ."openx.com, 540679900, RESELLER, 6a698e2ec38604c6\n"
+            ."themediagrid.com, NC7LXT, RESELLER, 35d5010d7789b49d\n";
+
+        $this->artisan('app-ads:import', ['path' => $this->file($file)])
+            ->expectsOutputToContain('3 added')
+            ->expectsOutputToContain('Duplicate of line 1')
+            ->assertExitCode(0);
+
+        $this->assertSame(
+            "pubnative.net, 1008770, RESELLER, d641df8625486a7b\n"
+            ."openx.com, 540679900, RESELLER, 6a698e2ec38604c6\n"
+            ."themediagrid.com, NC7LXT, RESELLER, 9fac4a4a87c2a44f\n",
+            $this->app->make(AppAdsManager::class)->currentContent()
+        );
+    }
+
+    public function test_import_limits_warning_output(): void
+    {
+        $file = '';
+        for ($i = 1; $i <= 30; $i++) {
+            $file .= sprintf("google.com, pub-%016d, RESELLER\n", $i); // each one: missing cert warning
+        }
+
+        $this->artisan('app-ads:import', ['path' => $this->file($file)])
+            ->expectsOutputToContain('30 added')
+            ->expectsOutputToContain('...and 10 more warnings')
+            ->assertExitCode(0);
+    }
+
     public function test_import_missing_file_fails(): void
     {
         $this->artisan('app-ads:import', ['path' => $this->dir.DIRECTORY_SEPARATOR.'nope.txt'])
@@ -128,10 +164,10 @@ class CommandsTest extends TestCase
 
     public function test_check_lists_entry_warnings(): void
     {
-        $this->app->make(AppAdsManager::class)->save("newnetwork.example.io, 1, DIRECT\n");
+        $this->app->make(AppAdsManager::class)->save("aplovin.com, abc, DIRECT\n");
 
         $this->artisan('app-ads:check')
-            ->expectsOutputToContain('newnetwork.example.io')
+            ->expectsOutputToContain('applovin.com')
             ->assertExitCode(1);
     }
 

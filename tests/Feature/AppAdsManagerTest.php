@@ -39,11 +39,11 @@ class AppAdsManagerTest extends TestCase
 
     public function test_save_stores_warnings_on_revision(): void
     {
-        $result = $this->manager()->save("newnetwork.example.io, 1, DIRECT\n");
+        $result = $this->manager()->save("goggle.com, pub-1234567890123456, DIRECT\n");
 
         $warnings = Revision::first()->warnings;
-        $this->assertSame('unknown_provider', $warnings[0]['code'] ?? null);
-        $this->assertSame('unknown_provider', $result->warnings[0]->code);
+        $this->assertSame('possible_typo', $warnings[0]['code'] ?? null);
+        $this->assertSame('possible_typo', $result->warnings[0]->code);
     }
 
     public function test_invalid_save_changes_nothing(): void
