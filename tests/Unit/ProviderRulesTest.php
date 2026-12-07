@@ -48,6 +48,29 @@ class ProviderRulesTest extends TestCase
         $this->assertNull((new ProviderRules())->for('nope.example'));
     }
 
+    public function test_verified_networks_are_shipped(): void
+    {
+        $rules = new ProviderRules();
+
+        $this->assertSame('c3e20eee3f780d68', $rules->for('facebook.com')['cert_authority_id']);
+        $this->assertSame('0aeed750c80d6423', $rules->for('mintegral.com')['cert_authority_id']);
+        $this->assertSame('83e75a7ae333ca9d', $rules->for('inmobi.com')['cert_authority_id']);
+        $this->assertSame('96cabb5fbdde37a7', $rules->for('unity3d.com')['cert_authority_id']);
+
+        foreach (['applovin.com', 'ironsrc.com', 'pangleglobal.com', 'chartboost.com'] as $domain) {
+            $rule = $rules->for($domain);
+            $this->assertNotNull($rule, $domain);
+            $this->assertArrayNotHasKey('cert_authority_id', $rule, "{$domain} documents no TAG ID");
+            $this->assertArrayNotHasKey('publisher_id', $rule, "{$domain} documents no ID format");
+        }
+    }
+
+    public function test_unverified_networks_are_not_shipped(): void
+    {
+        // Liftoff/Vungle's official page could not be read; nothing is guessed.
+        $this->assertNull((new ProviderRules())->for('vungle.com'));
+    }
+
     public function test_every_shipped_rule_has_docs_url(): void
     {
         foreach ((new ProviderRules())->all() as $domain => $rule) {
