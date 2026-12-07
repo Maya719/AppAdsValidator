@@ -36,7 +36,6 @@ return [
     ],
 
     'tables' => [
-        'entries' => 'app_ads_entries',
         'revisions' => 'app_ads_revisions',
     ],
 

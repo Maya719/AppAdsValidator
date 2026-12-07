@@ -10,6 +10,8 @@ Status: approved 2026-12-07
 > - Kept: revisions and restore, `base_revision_id` conflicts, the save lock, the empty guard (`allow_empty`, where an entry is any non-blank, non-`#` line), the cache fallbacks, and token auth.
 > - Kept as advisory only: `POST /validate`, which never blocks a save.
 > - The validation, duplicate and sync sections below describe the 1.0.x behavior.
+>
+> **Changed 2026-12-07 (v1.1.1):** new installs no longer create `app_ads_entries`; a separate migration drops it from existing databases, and the `tables.entries` config key is removed.
 
 ## Intent
 
