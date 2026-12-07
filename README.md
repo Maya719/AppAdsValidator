@@ -143,13 +143,7 @@ The checker knows Google AdMob, AppLovin, Unity Ads, ironSource, Meta Audience N
 
 ## Upgrading from 1.0.x
 
-From 1.1.0 the file is served from the newest revision instead of per-line rows. Every earlier save already created a revision, so your current file keeps being served without any action. The old `app_ads_entries` table is no longer used. From 1.1.1 a package migration drops it. To pick that migration up in an app that published the migrations before, run:
-
-```bash
-composer update maya719/app-ads
-php artisan vendor:publish --tag=app-ads-migrations   # copies only the new migration; existing files are skipped
-php artisan migrate
-```
+From 1.1.0 the file is served from the newest revision instead of per-line rows. Every earlier save already created a revision, so your current file keeps being served without any action. The old `app_ads_entries` table is no longer used, and new installs (1.1.1 and later) don't create it. The package doesn't drop it for you: if your database still has it, you can drop it whenever you like.
 
 ## Testing
 
